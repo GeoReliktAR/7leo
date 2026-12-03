@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <title>Wirtualny Budynek AR - GPS</title>
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+    <style>
+      #status {
+        position: fixed;
+        top: 10px;
+        left: 10px;
+        z-index: 999;
+        background: rgba(0, 0, 0, 0.75);
+        color: #fff;
+        padding: 8px 12px;
+        font-family: sans-serif;
+        font-size: 13px;
+        line-height: 1.4;
+        border-radius: 6px;
+        max-width: 92vw;
+      }
+    </style>
+  </head>
+
+  <body style="margin: 0; overflow: hidden;">
+    <div id="status">Inicjalizacja AR i GPS...</div>
+
+    <a-scene
+      vr-mode-ui="enabled: false"
+      embedded
+      arjs="sourceType: webcam; videoTexture: true; debugUIEnabled: false;"
+      renderer="colorManagement: true; physicallyCorrectLights: true; antialias: true"
+    >
+      <a-assets timeout="30000">
+        <a-asset-item id="modelBudynku" src="./budynek.glb"></a-asset-item>
+      </a-assets>
+
+      <a-light type="ambient" intensity="1.5"></a-light>
+      <a-light type="directional" position="1 2 1" intensity="2"></a-light>
+
+      <a-camera
+        gps-new-camera="gpsMinDistance: 2; gpsTimeInterval: 1000; positionMinAccuracy: 50"
+      ></a-camera>
+
+      <a-entity
+        id="kotwica-gps"
+        gps-new-entity-place="latitude: 51.480167; longitude: 15.408128"
+      >
+        <a-entity
+          id="moj-budynek"
+          gltf-model="#modelBudynku"
+          position="0 0 0"
+          rotation="0 0 0"
+          scale="1 1 1"
+        ></a-entity>
+      </a-entity>
+    </a-scene>
+
+    <script>
+      const statusEl = document.getElementById('status');
+      const modelEl = document.getElementById('moj-budynek');
+      const cameraEl = document.querySelector('[gps-new-camera]');
+
+      let modelStatus = 'Ładowanie modelu...';
+      let gpsStatus = 'Czekam na GPS...';
+
+      function renderStatus() {
+        statusEl.textContent = `${modelStatus} | ${gpsStatus}`;
+      }
+
+      renderStatus();
+
+      modelEl.addEventListener('model-loaded', () => {
+        modelStatus = 'Model OK';
+        renderStatus();
+      });
+
+      modelEl.addEventListener('model-error', (e) => {
+        modelStatus = 'Błąd modelu GLTF';
+        renderStatus();
+        console.error('Błąd modelu GLTF:', e);
+      });
+
+      if (cameraEl) {
+        cameraEl.addEventListener('gps-camera-update-position', (e) => {
+          const pos = e.detail && e.detail.position;
+          if (pos) {
+            gpsStatus = `AR GPS: ${pos.latitude.toFixed(6)}, ${pos.longitude.toFixed(6)} (±${Math.round(pos.accuracy || 0)} m)`;
+            renderStatus();
+          }
+        });
+      }
+
+      if ('geolocation' in navigator) {
+        navigator.geolocation.watchPosition(
+          (pos) => {
+            const { latitude, longitude, accuracy } = pos.coords;
+            gpsStatus = `GPS: ${latitude.toFixed(6)}, ${longitude.toFixed(6)} (±${Math.round(accuracy)} m)`;
+            renderStatus();
+          },
+          (err) => {
+            const reasons = {
+              1: 'brak uprawnień w przeglądarce/systemie',
+              2: 'brak pozycji GNSS/sieci',
+              3: 'przekroczono czas oczekiwania'
+            };
+            const detail = reasons[err.code] || err.message;
+            gpsStatus = `Błąd GPS [${err.code}]: ${detail}`;
+            renderStatus();
+          },
+          { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 }
+        );
+      } else {
+        gpsStatus = 'Przeglądarka nie obsługuje geolocation';
+        renderStatus();
+      }
+    </script>
+  </body>
+</html>
